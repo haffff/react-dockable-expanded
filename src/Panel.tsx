@@ -5,7 +5,7 @@ import styled from "styled-components";
 import { FaEye, FaLock } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
 import { VscChromeMinimize } from "react-icons/vsc";
-import { BsThreeDots } from "react-icons/bs";
+import { BsChevronDown, BsThreeDots } from "react-icons/bs";
 
 const StyledPanelRoot = styled.div<{ floating: boolean }>`
   position: absolute;
@@ -70,17 +70,20 @@ const StyledTabStrip = styled.div`
 const StyledOverflowButton = styled.button`
   flex-shrink: 0;
   align-self: center;
-  border: 0;
-  border-radius: 0.25em;
-  background-color: transparent;
-  margin-left: 1px;
-  padding: 0 0.4em;
-  height: 1.5em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  border: 1px solid var(--dockable-panelInactiveBorder);
+  border-radius: 0.75em;
+  background-color: var(--dockable-panelTabBkg);
+  margin-left: 0.25em;
+  padding: 0 0.45em;
+  height: 1.4em;
   cursor: pointer;
   font: inherit;
-  font-weight: bold;
+  font-size: 0.8em;
   line-height: 1;
-  letter-spacing: 0.05em;
+  white-space: nowrap;
   color: var(--dockable-panelTabTextColor);
 
   &:hover {
@@ -209,9 +212,11 @@ export function ContainerPanel(props: {
     props.panelRect.panel === props.state.ref.current.rootPanel;
   const isLocked = props.panelRect.panel.isLocked;
 
-  // Whether the tabs are wider than their strip: then the ⋯ shows.
+  // Whether the tabs are wider than their strip, and how many are out of view:
+  // then "+N ▾" shows after them.
   const stripRef = React.useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = React.useState(false);
+  const [hiddenTabs, setHiddenTabs] = React.useState(0);
   const tabsKey = panelRect.panel.contentList
     .map((content) => content.contentId + ":" + (content.title ?? ""))
     .join("|");
@@ -222,12 +227,26 @@ export function ContainerPanel(props: {
       setOverflowing(false);
       return;
     }
-    const measure = () => setOverflowing(strip.scrollWidth > strip.clientWidth + 1);
+    const measure = () => {
+      const over = strip.scrollWidth > strip.clientWidth + 1;
+      setOverflowing(over);
+      // Tabs not wholly in view (cut ones count), at least one while they don't fit.
+      let hidden = 0;
+      for (const child of Array.from(strip.children) as HTMLElement[]) {
+        const left = child.offsetLeft - strip.offsetLeft;
+        if (left < strip.scrollLeft - 1 || left + child.offsetWidth > strip.scrollLeft + strip.clientWidth + 1)
+          hidden++;
+      }
+      setHiddenTabs(over ? Math.max(1, hidden) : 0);
+    };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(strip);
-    return () => observer.disconnect();
+    strip.addEventListener("scroll", measure, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(strip);
+    return () => {
+      strip.removeEventListener("scroll", measure);
+      observer?.disconnect();
+    };
   }, [tabsKey, hiddenTabRow, panelRect.rect.w]);
 
   // The current tab is always in view (the strip alone scrolls, not the page).
@@ -291,12 +310,14 @@ export function ContainerPanel(props: {
         {overflowing && (
           <StyledOverflowButton
             title="All tabs"
+            aria-label={`All tabs (${hiddenTabs} hidden)`}
             onMouseDown={stopDrag}
             onClick={(ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
               props.onOpenTabsMenu(ev.currentTarget.getBoundingClientRect());
             }}
           >
-            …
+            +{hiddenTabs}
+            <BsChevronDown size={9} />
           </StyledOverflowButton>
         )}
         <StyledTabRowEmptySpace>
