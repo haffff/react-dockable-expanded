@@ -41,7 +41,7 @@ There are no lint or test scripts configured.
 | `state.ts` | Core data model: `State`, `Panel`, `Content` interfaces; layout traversal (`traverseLayout`, `getLayout`) |
 | `global.ts` | Top-level hooks: `useDockable()`, `spawnFloating()`; mouse position tracking |
 | `Container.tsx` | Main render component; all drag/drop, resize, and anchor interactions live here |
-| `Panel.tsx` | Tab bar + panel chrome rendered per panel: close, minimize (floating only) and a `⋯` button whose menu (pop out, lock, hide header) is rendered by `Container.tsx` |
+| `Panel.tsx` | Tab bar + panel chrome rendered per panel: close, minimize (floating only) and a `⋯` button whose menu (pop out, lock, hide header) is rendered by `Container.tsx`. The tabs scroll in their own strip without a scrollbar; when they don't fit, a "+N ▾" (N tabs out of view) opens a list of all tabs (also in `Container.tsx`) |
 | `rect.ts` | `Rect` geometry utility class |
 | `refState.ts` | `useRefState<T>` — mutable ref state that triggers re-renders via an update token counter |
 

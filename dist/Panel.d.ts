@@ -11,5 +11,6 @@ export declare function ContainerPanel(props: {
     onCloseWindow: (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => void;
     onMinimize: (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>) => void;
     onOpenMenu: (buttonRect: DOMRect) => void;
+    onOpenTabsMenu: (buttonRect: DOMRect) => void;
     onHidePanel: (ev: React.MouseEvent<HTMLButtonElement, MouseEvent>, hidden: boolean) => void;
 }): React.JSX.Element;

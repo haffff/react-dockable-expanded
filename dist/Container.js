@@ -89,6 +89,11 @@ const StyledMenuItem = styled.button `
   &:hover {
     background-color: var(--dockable-buttonHoverBkg);
   }
+
+  &.current {
+    color: var(--dockable-panelTabActiveTextColor);
+    box-shadow: inset 2px 0 0 var(--dockable-anchorColor);
+  }
 `;
 function isDockModifierHeld(ev, modifier) {
     switch (modifier) {
@@ -203,21 +208,27 @@ export function Container(props) {
             });
         }
     };
+    const openMenu = (panel, kind, buttonRect) => {
+        // A second click on the same button closes the menu.
+        if (menu?.panel === panel && menu.kind === kind) {
+            setMenu(null);
+            return;
+        }
+        const containerRect = rootRef.current.getBoundingClientRect();
+        setMenu({
+            panel,
+            kind,
+            x: buttonRect.right - containerRect.x,
+            y: buttonRect.bottom - containerRect.y + 2,
+        });
+    };
     return (React.createElement(StyledContainer, { ref: rootRef },
-        layoutRef.current.panelRects.filter((panelRect) => !panelRect.minimized).map((panelRect) => (React.createElement(Dockable.ContainerPanel, { key: panelRect.panel.id, state: props.state, panelRect: panelRect, tabHeight: tabHeight, onClickPanel: () => handleClickedPanel(props.state, panelRect.panel, null), onClickTab: (tabNumber) => handleClickedPanel(props.state, panelRect.panel, tabNumber), onCloseTab: (ev, tabNumber) => handleClosedTab(ev, props.state, panelRect.panel, tabNumber), onCloseWindow: (ev) => handleCloseWindow(ev, props.state, panelRect.panel), onMinimize: (ev) => handleMinimize(ev, props.state, panelRect.panel), onOpenMenu: (buttonRect) => {
-                // A second click on the same ⋯ button closes the menu.
-                if (menu?.panel === panelRect.panel) {
-                    setMenu(null);
-                    return;
-                }
-                const containerRect = rootRef.current.getBoundingClientRect();
-                setMenu({
-                    panel: panelRect.panel,
-                    x: buttonRect.right - containerRect.x,
-                    y: buttonRect.bottom - containerRect.y + 2,
-                });
-            }, onDragHeader: (ev, tabNumber) => handleDraggedHeader(ev, props.state, layoutRef, rectRef, dockModifierRef, panelRect.panel, tabNumber), onHidePanel: (ev, hidden) => handleHiddenPanel(props.state, panelRect.panel, hidden) }))),
-        menu && (React.createElement(StyledMenu, { style: { left: menu.x + "px", top: menu.y + "px", transform: "translateX(-100%)" }, onMouseDown: (ev) => ev.stopPropagation() },
+        layoutRef.current.panelRects.filter((panelRect) => !panelRect.minimized).map((panelRect) => (React.createElement(Dockable.ContainerPanel, { key: panelRect.panel.id, state: props.state, panelRect: panelRect, tabHeight: tabHeight, onClickPanel: () => handleClickedPanel(props.state, panelRect.panel, null), onClickTab: (tabNumber) => handleClickedPanel(props.state, panelRect.panel, tabNumber), onCloseTab: (ev, tabNumber) => handleClosedTab(ev, props.state, panelRect.panel, tabNumber), onCloseWindow: (ev) => handleCloseWindow(ev, props.state, panelRect.panel), onMinimize: (ev) => handleMinimize(ev, props.state, panelRect.panel), onOpenMenu: (buttonRect) => openMenu(panelRect.panel, "panel", buttonRect), onOpenTabsMenu: (buttonRect) => openMenu(panelRect.panel, "tabs", buttonRect), onDragHeader: (ev, tabNumber) => handleDraggedHeader(ev, props.state, layoutRef, rectRef, dockModifierRef, panelRect.panel, tabNumber), onHidePanel: (ev, hidden) => handleHiddenPanel(props.state, panelRect.panel, hidden) }))),
+        menu?.kind === "tabs" && (React.createElement(StyledMenu, { style: { left: menu.x + "px", top: menu.y + "px", transform: "translateX(-100%)" }, onMouseDown: (ev) => ev.stopPropagation() }, menu.panel.contentList.map((content, tabNumber) => (React.createElement(StyledMenuItem, { key: content.contentId, className: menu.panel.currentTabIndex === tabNumber ? "current" : undefined, onClick: () => {
+                setMenu(null);
+                handleClickedPanel(props.state, menu.panel, tabNumber);
+            } }, content.title || `Content ${content.contentId}`))))),
+        menu?.kind === "panel" && (React.createElement(StyledMenu, { style: { left: menu.x + "px", top: menu.y + "px", transform: "translateX(-100%)" }, onMouseDown: (ev) => ev.stopPropagation() },
             props.onPopOut && (React.createElement(StyledMenuItem, { onClick: (ev) => {
                     setMenu(null);
                     handlePopOut(ev, props.onPopOut, props.state, menu.panel);

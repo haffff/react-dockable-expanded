@@ -3,7 +3,7 @@ import styled from "styled-components";
 import { FaEye, FaLock } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
 import { VscChromeMinimize } from "react-icons/vsc";
-import { BsThreeDots } from "react-icons/bs";
+import { BsChevronDown, BsThreeDots } from "react-icons/bs";
 const StyledPanelRoot = styled.div `
   position: absolute;
   box-sizing: border-box;
@@ -34,38 +34,54 @@ const StyledTabRowInner = styled.div `
   grid-row: 1;
   grid-column: 1;
 
-  display: grid;
-  grid-template: ${(props) => props.tabHeight}px / repeat(
-      ${(props) => props.tabCount},
-      auto
-    ) 1fr;
-  grid-auto-flow: column;
-
+  display: flex;
+  min-width: 0;
   height: ${(props) => props.tabHeight}px;
+
+  overflow: hidden;
+  user-select: none;
+`;
+// The tabs: they scroll (wheel, or to the current tab) without a scrollbar, and the
+// ⋯ after them lists the ones that don't fit.
+const StyledTabStrip = styled.div `
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
 
   overflow-x: auto;
   overflow-y: hidden;
-  user-select: none;
+  scrollbar-width: none;
 
   &::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
+    display: none;
   }
+`;
+const StyledOverflowButton = styled.button `
+  flex-shrink: 0;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  border: 1px solid var(--dockable-panelInactiveBorder);
+  border-radius: 0.75em;
+  background-color: var(--dockable-panelTabBkg);
+  margin-left: 0.25em;
+  padding: 0 0.45em;
+  height: 1.4em;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--dockable-panelTabTextColor);
 
-  &::-webkit-scrollbar-track {
-    background: var(--dockable-panelBkg);
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--dockable-scrollbarColor);
-    border-radius: 2px;
-    border: 0;
+  &:hover {
+    background-color: var(--dockable-buttonHoverBkg);
   }
 `;
 const StyledTab = styled.div `
-  grid-row: 1;
-  grid-column: ${(props) => props.tabNumber + 1};
-
+  flex-shrink: 0;
   display: grid;
   grid-template: auto / auto auto;
   justify-items: start;
@@ -123,6 +139,7 @@ const StyledButton = styled.button `
   }
 `;
 const StyledTabRowEmptySpace = styled.div `
+  flex: 1 0 auto;
   min-width: 2em;
   pointer-events: none;
   display: flex;
@@ -145,12 +162,73 @@ export function ContainerPanel(props) {
     const hiddenTabRow = props.panelRect.panel.isHeaderHidden;
     const isRootPanel = props.panelRect.panel === props.state.ref.current.rootPanel;
     const isLocked = props.panelRect.panel.isLocked;
+    // Whether the tabs are wider than their strip, and how many are out of view:
+    // then "+N ▾" shows after them.
+    const stripRef = React.useRef(null);
+    const [overflowing, setOverflowing] = React.useState(false);
+    const [hiddenTabs, setHiddenTabs] = React.useState(0);
+    const tabsKey = panelRect.panel.contentList
+        .map((content) => content.contentId + ":" + (content.title ?? ""))
+        .join("|");
+    React.useLayoutEffect(() => {
+        const strip = stripRef.current;
+        if (!strip) {
+            setOverflowing(false);
+            return;
+        }
+        const measure = () => {
+            const over = strip.scrollWidth > strip.clientWidth + 1;
+            setOverflowing(over);
+            // Tabs not wholly in view (cut ones count), at least one while they don't fit.
+            let hidden = 0;
+            for (const child of Array.from(strip.children)) {
+                const left = child.offsetLeft - strip.offsetLeft;
+                if (left < strip.scrollLeft - 1 || left + child.offsetWidth > strip.scrollLeft + strip.clientWidth + 1)
+                    hidden++;
+            }
+            setHiddenTabs(over ? Math.max(1, hidden) : 0);
+        };
+        measure();
+        strip.addEventListener("scroll", measure, { passive: true });
+        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+        observer?.observe(strip);
+        return () => {
+            strip.removeEventListener("scroll", measure);
+            observer?.disconnect();
+        };
+    }, [tabsKey, hiddenTabRow, panelRect.rect.w]);
+    // The current tab is always in view (the strip alone scrolls, not the page).
+    React.useLayoutEffect(() => {
+        const strip = stripRef.current;
+        const tab = strip?.children[panelRect.panel.currentTabIndex];
+        if (!strip || !tab)
+            return;
+        const left = tab.offsetLeft - strip.offsetLeft;
+        if (left < strip.scrollLeft)
+            strip.scrollLeft = left;
+        else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth)
+            strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth;
+    }, [panelRect.panel.currentTabIndex, tabsKey, overflowing]);
+    // A mouse wheel over the tabs scrolls them sideways.
+    React.useEffect(() => {
+        const strip = stripRef.current;
+        if (!strip)
+            return;
+        const onWheel = (ev) => {
+            if (strip.scrollWidth <= strip.clientWidth || Math.abs(ev.deltaX) > Math.abs(ev.deltaY))
+                return;
+            ev.preventDefault();
+            strip.scrollLeft += ev.deltaY;
+        };
+        strip.addEventListener("wheel", onWheel, { passive: false });
+        return () => strip.removeEventListener("wheel", onWheel);
+    }, [hiddenTabRow]);
     const generateInnerTabRow = () => {
-        return (React.createElement(StyledTabRowInner, { draggable: true, tabHeight: props.tabHeight, tabCount: panelRect.panel.contentList.length, onMouseDown: (ev) => {
+        return (React.createElement(StyledTabRowInner, { draggable: true, tabHeight: props.tabHeight, onMouseDown: (ev) => {
                 props.onClickPanel();
                 props.onDragHeader(ev, null);
             } },
-            panelRect.panel.contentList.map((content, tabNumber) => (React.createElement(StyledTab, { key: content.contentId, tabNumber: tabNumber, isCurrentTab: panelRect.panel.currentTabIndex == tabNumber, onMouseDown: (ev) => {
+            React.createElement(StyledTabStrip, { ref: stripRef }, panelRect.panel.contentList.map((content, tabNumber) => (React.createElement(StyledTab, { key: content.contentId, isCurrentTab: panelRect.panel.currentTabIndex == tabNumber, onMouseDown: (ev) => {
                     props.onClickTab(tabNumber);
                     props.onDragHeader(ev, tabNumber);
                 } },
@@ -159,7 +237,13 @@ export function ContainerPanel(props) {
                         props.onClickTab(tabNumber);
                         props.onCloseTab(ev, tabNumber);
                     } },
-                    React.createElement(IoClose, null))))),
+                    React.createElement(IoClose, null)))))),
+            overflowing && (React.createElement(StyledOverflowButton, { title: "All tabs", "aria-label": `All tabs (${hiddenTabs} hidden)`, onMouseDown: stopDrag, onClick: (ev) => {
+                    props.onOpenTabsMenu(ev.currentTarget.getBoundingClientRect());
+                } },
+                "+",
+                hiddenTabs,
+                React.createElement(BsChevronDown, { size: 9 }))),
             React.createElement(StyledTabRowEmptySpace, null, !isRootPanel && (React.createElement(React.Fragment, null,
                 React.createElement(StyledButton, { title: "Close", isCurrentTab: true, onMouseDown: stopDrag, onClick: (ev) => {
                         props.onCloseWindow(ev);
@@ -188,7 +272,7 @@ export function ContainerPanel(props) {
         }
         let hasNext = panelRect.panel.currentTabIndex < panelRect.panel.contentList.length - 1;
         let hasPrev = panelRect.panel.currentTabIndex > 0;
-        return (React.createElement(StyledTabRowInner, { tabHeight: props.tabHeight, tabCount: panelRect.panel.contentList.length, onMouseDown: (ev) => {
+        return (React.createElement(StyledTabRowInner, { tabHeight: props.tabHeight, onMouseDown: (ev) => {
                 props.onClickPanel();
                 props.onDragHeader(ev, null);
             } },
