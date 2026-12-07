@@ -100,6 +100,11 @@ const StyledMenuItem = styled.button`
   &:hover {
     background-color: var(--dockable-buttonHoverBkg);
   }
+
+  &.current {
+    color: var(--dockable-panelTabActiveTextColor);
+    box-shadow: inset 2px 0 0 var(--dockable-anchorColor);
+  }
 `;
 
 // Which key must be held while dragging a panel header for it to dock.
@@ -124,6 +129,8 @@ function isDockModifierHeld(
 
 interface PanelMenuState {
   panel: Dockable.Panel;
+  // "tabs": the list of the panel's tabs (the ⋯ after tabs that don't fit).
+  kind: "panel" | "tabs";
   x: number;
   y: number;
 }
@@ -299,6 +306,21 @@ export function Container(props: {
     }
   };
 
+  const openMenu = (panel: Dockable.Panel, kind: PanelMenuState["kind"], buttonRect: DOMRect) => {
+    // A second click on the same button closes the menu.
+    if (menu?.panel === panel && menu.kind === kind) {
+      setMenu(null);
+      return;
+    }
+    const containerRect = rootRef.current!.getBoundingClientRect();
+    setMenu({
+      panel,
+      kind,
+      x: buttonRect.right - containerRect.x,
+      y: buttonRect.bottom - containerRect.y + 2,
+    });
+  };
+
   return (
     <StyledContainer ref={rootRef}>
       {layoutRef.current.panelRects.filter((panelRect) => !panelRect.minimized).map((panelRect) => (
@@ -322,19 +344,8 @@ export function Container(props: {
           onMinimize={(ev) =>
             handleMinimize(ev, props.state, panelRect.panel)
           }
-          onOpenMenu={(buttonRect) => {
-            // A second click on the same ⋯ button closes the menu.
-            if (menu?.panel === panelRect.panel) {
-              setMenu(null);
-              return;
-            }
-            const containerRect = rootRef.current!.getBoundingClientRect();
-            setMenu({
-              panel: panelRect.panel,
-              x: buttonRect.right - containerRect.x,
-              y: buttonRect.bottom - containerRect.y + 2,
-            });
-          }}
+          onOpenMenu={(buttonRect) => openMenu(panelRect.panel, "panel", buttonRect)}
+          onOpenTabsMenu={(buttonRect) => openMenu(panelRect.panel, "tabs", buttonRect)}
           onDragHeader={(ev, tabNumber) =>
             handleDraggedHeader(
               ev,
@@ -352,7 +363,27 @@ export function Container(props: {
         />
       ))}
 
-      {menu && (
+      {menu?.kind === "tabs" && (
+        <StyledMenu
+          style={{ left: menu.x + "px", top: menu.y + "px", transform: "translateX(-100%)" }}
+          onMouseDown={(ev) => ev.stopPropagation()}
+        >
+          {menu.panel.contentList.map((content, tabNumber) => (
+            <StyledMenuItem
+              key={content.contentId}
+              className={menu.panel.currentTabIndex === tabNumber ? "current" : undefined}
+              onClick={() => {
+                setMenu(null);
+                handleClickedPanel(props.state, menu.panel, tabNumber);
+              }}
+            >
+              {content.title || `Content ${content.contentId}`}
+            </StyledMenuItem>
+          ))}
+        </StyledMenu>
+      )}
+
+      {menu?.kind === "panel" && (
         <StyledMenu
           style={{ left: menu.x + "px", top: menu.y + "px", transform: "translateX(-100%)" }}
           onMouseDown={(ev) => ev.stopPropagation()}
